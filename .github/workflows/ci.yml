@@ -12,6 +12,9 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    env:
+      DATABASE_URL: "sqlite:///:memory:"
+      ENVIRONMENT: development
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -22,21 +25,27 @@ jobs:
         run: pip install -r requirements.txt
       - name: Run tests
         run: python -m pytest
+      - name: Verify Alembic migrations on SQLite
+        run: DATABASE_URL=sqlite:///./ci_migration_check.db alembic upgrade head && rm -f ci_migration_check.db
 
   frontend:
-    name: Frontend build
+    name: Frontend typecheck, lint & build
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: front_end
+        working-directory: frontend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
           cache: npm
-          cache-dependency-path: front_end/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
         run: npm ci
-      - name: Build
+      - name: TypeScript type check
+        run: npm run typecheck
+      - name: ESLint
+        run: npm run lint
+      - name: Production build
         run: npm run build

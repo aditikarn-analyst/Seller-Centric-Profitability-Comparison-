@@ -80,8 +80,13 @@ def serialize_platform_result(r: PlatformComponentResult) -> dict:
     }
 
 
-def serialize_research_outcome(product_view: dict, outcome: ComparisonOutcome) -> dict:
-    return {
+def serialize_research_outcome(
+    product_view: dict,
+    outcome: ComparisonOutcome,
+    *,
+    research_comparison_id: Optional[int] = None,
+) -> dict:
+    payload = {
         "product": product_view,
         "dataset_version": outcome.dataset_version,
         "disclaimer": outcome.disclaimer,
@@ -90,4 +95,26 @@ def serialize_research_outcome(product_view: dict, outcome: ComparisonOutcome) -
         "recommendation_note": outcome.recommendation_note,
         "excluded": outcome.excluded,
         "results": [serialize_platform_result(r) for r in outcome.results],
+    }
+    if research_comparison_id is not None:
+        payload["research_comparison_id"] = research_comparison_id
+    return payload
+
+
+def serialize_stored_research_comparison(row) -> dict:
+    """Serialize a persisted ResearchComparison row for authenticated history."""
+    return {
+        "research_comparison_id": row.research_comparison_id,
+        "product_id": row.product_id,
+        "product_name": row.product_name,
+        "category": row.category,
+        "cost_price": _money(row.cost_price),
+        "selling_price": _money(row.selling_price),
+        "weight_g": row.weight_g,
+        "fulfillment_type": row.fulfillment_type,
+        "dataset_version": row.dataset_version,
+        "definitive_winner": row.definitive_winner,
+        "recommendation_note": row.recommendation_note,
+        "results": row.results_json,
+        "computed_at": row.computed_at.isoformat() if row.computed_at else None,
     }

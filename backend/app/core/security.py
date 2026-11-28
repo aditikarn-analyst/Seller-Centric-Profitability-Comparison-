@@ -13,14 +13,33 @@ import jwt
 from app.core.config import settings
 
 
+#: bcrypt hard-caps input passwords at 72 UTF-8 bytes (bcrypt >= 4 raises ValueError).
+BCRYPT_MAX_PASSWORD_BYTES = 72
+
+
 def hash_password(password: str) -> str:
-    """Return a bcrypt hash of the password (bcrypt caps input at 72 bytes)."""
-    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+    """Return a bcrypt hash of the password (enforcing bcrypt's 72-byte limit)."""
+    encoded = password.encode("utf-8")
+    if len(encoded) > BCRYPT_MAX_PASSWORD_BYTES:
+        raise ValueError(
+            f"Password must not exceed {BCRYPT_MAX_PASSWORD_BYTES} UTF-8 bytes."
+        )
+    return bcrypt.hashpw(encoded, bcrypt.gensalt()).decode("utf-8")
 
 
 def verify_password(password: str, password_hash: str) -> bool:
-    """Constant-time verification of a password against its stored hash."""
-    return bcrypt.checkpw(password.encode("utf-8"), password_hash.encode("utf-8"))
+    """Constant-time verification of a password against its stored hash.
+
+    Returns False cleanly if the candidate password exceeds bcrypt's 72-byte
+    cap or if the stored hash is malformed, rather than raising a 500 error.
+    """
+    encoded = password.encode("utf-8")
+    if len(encoded) > BCRYPT_MAX_PASSWORD_BYTES:
+        return False
+    try:
+        return bcrypt.checkpw(encoded, password_hash.encode("utf-8"))
+    except ValueError:
+        return False
 
 
 def create_access_token(

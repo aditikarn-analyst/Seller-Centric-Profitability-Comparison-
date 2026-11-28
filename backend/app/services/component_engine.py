@@ -23,8 +23,9 @@ from typing import Optional
 
 from sqlalchemy import select
 
+from app.core.constants import GST_RATE_PCT
 from app.core.dataset_metadata import DATA_DISCLAIMER, FEE_DATASET_VERSION
-from app.core.money import ZERO, apply_rate, money, round_money
+from app.core.money import CENTS, ROUNDING, ZERO, apply_rate, money, round_money
 from app.core.platform_types import ComponentType, Unit, ValueKind, VerificationStatus
 from app.models import Platform
 from app.repositories.fee_components import FeeComponentsRepository
@@ -36,7 +37,6 @@ _MATERIAL = {
     ComponentType.SHIPPING.value,
     ComponentType.PAYMENT.value,
 }
-_DEFAULT_GST_PCT = Decimal("18.00")
 
 
 @dataclass(frozen=True)
@@ -87,7 +87,7 @@ class ComparisonOutcome:
 def _margin(profit: Optional[Decimal], selling: Decimal) -> Optional[Decimal]:
     if profit is None or selling == 0:
         return None
-    return (profit / selling * Decimal(100)).quantize(Decimal("0.01"))
+    return (profit / selling * Decimal(100)).quantize(CENTS, rounding=ROUNDING)
 
 
 def decide_winner(definitive: list["PlatformComponentResult"]) -> tuple[Optional[str], str]:
@@ -210,11 +210,20 @@ class ComponentComparisonEngine:
                 base_max = None if r.amount_max is None else base_max + r.amount_max
 
         # GST is statutory (18% on the marketplace fee BASE — NOT the selling
-        # price). The seeded GST component resolves to 18% of selling price for
-        # provenance display; we recompute it here from the same base the total
-        # uses and overwrite that line so the fee breakdown reconciles EXACTLY
-        # with total_fee (Issue 1). Its provenance (VERIFIED / CGST) is preserved.
-        gst_pct = _DEFAULT_GST_PCT
+        # price). Honor the GST component's configured percentage if present,
+        # falling back to the statutory GST_RATE_PCT constant. Overwrite the
+        # resolved GST line so the fee breakdown reconciles EXACTLY with total_fee.
+        raw_gst_comp = next(
+            (c for c in components if c.component_type == ComponentType.GST.value),
+            None,
+        )
+        gst_pct = (
+            raw_gst_comp.value
+            if raw_gst_comp is not None
+            and raw_gst_comp.value_kind == ValueKind.PERCENT.value
+            and raw_gst_comp.value is not None
+            else GST_RATE_PCT
+        )
         gst_min = apply_rate(base_min, gst_pct)
         gst_max = None if base_max is None else apply_rate(base_max, gst_pct)
         cost_min = base_min + gst_min
@@ -266,6 +275,11 @@ class ComponentComparisonEngine:
                 result.note = "Range-based: profit reported as a min–max band (some fees are published ranges)."
 
         result.assumptions.append("RTO excluded (modelling assumption, not a marketplace-published fee).")
+        if not any(c.fulfillment_type is not None for c in components):
+            result.assumptions.append(
+                f"Weight ({product.weight_g}g) and fulfilment selection are recorded for reference; "
+                "publicly disclosed shipping fees are modelled as published ranges rather than exact weight/fulfilment slabs."
+            )
         return result
 
     def compare(
@@ -275,18 +289,25 @@ class ComponentComparisonEngine:
         on_date: Optional[date] = None,
     ) -> ComparisonOutcome:
         on_date = on_date or date.today()
-        platforms = self.session.scalars(
-            select(Platform).where(
-                Platform.is_active.is_(True), Platform.seller_supported.is_(True)
+        platforms = list(
+            self.session.scalars(
+                select(Platform).where(
+                    Platform.is_active.is_(True), Platform.seller_supported.is_(True)
+                )
             )
+        )
+        platform_ids = [p.platform_id for p in platforms]
+        components_by_platform = self.repo.list_applicable_by_platform(
+            platform_ids,
+            product.category,
+            on_date,
+            money(product.selling_price),
+            fulfillment_type,
         )
 
         results: list[PlatformComponentResult] = []
         for platform in platforms:
-            comps = self.repo.list_applicable(
-                platform.platform_id, product.category, on_date,
-                money(product.selling_price), fulfillment_type,
-            )
+            comps = components_by_platform.get(platform.platform_id, [])
             if not comps:
                 continue  # platform has no component data for this category
             results.append(self._price_platform(platform.name, comps, product))
@@ -298,7 +319,8 @@ class ComponentComparisonEngine:
             {
                 "platform": r.platform_name,
                 "reasons": (
-                    [f"{c} not publicly verifiable" for c in r.unavailable_components]
+                    [f"{c} missing (no data row)" for c in r.missing_components]
+                    + [f"{c} not publicly verifiable" for c in r.unavailable_components]
                     or ["cost not fully upper-bounded (open shipping/fee range)"]
                 ),
             }

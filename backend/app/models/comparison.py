@@ -13,7 +13,7 @@ from sqlalchemy import JSON, DateTime, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.db.types import Money, Rate
+from app.db.types import ExactNumeric, Money
 
 
 class Comparison(Base):
@@ -40,7 +40,8 @@ class Comparison(Base):
     rto_adjusted_cost: Mapped[Decimal] = mapped_column(Money(), nullable=False)
     net_payout: Mapped[Decimal] = mapped_column(Money(), nullable=False)
     profit: Mapped[Decimal] = mapped_column(Money(), nullable=False)
-    margin_pct: Mapped[Decimal] = mapped_column(Rate(), nullable=False)
+    # NUMERIC(8, 2) accommodates deeply negative margins (up to ±999,999.99%) on PostgreSQL.
+    margin_pct: Mapped[Decimal] = mapped_column(ExactNumeric(8, 2), nullable=False)
     breakeven_price: Mapped[Decimal] = mapped_column(Money(), nullable=True)
 
     explanation: Mapped[dict] = mapped_column(JSON, nullable=True)

@@ -9,6 +9,7 @@ from app.repositories.comparisons import ComparisonsRepository
 from app.repositories.fee_components import FeeComponentsRepository
 from app.repositories.fee_rules import FeeRulesRepository
 from app.repositories.products import ProductsRepository
+from app.repositories.research_comparisons import ResearchComparisonsRepository
 from app.repositories.rto_rates import RtoRatesRepository
 from app.repositories.users import UsersRepository
 
@@ -19,4 +20,5 @@ __all__ = [
     "UsersRepository",
     "ProductsRepository",
     "ComparisonsRepository",
+    "ResearchComparisonsRepository",
 ]

@@ -87,6 +87,7 @@ re-run after future deploys. *(On a paid instance you can automate this with a
 ### Verify
 
 - `https://YOUR-BACKEND.onrender.com/health` → `{"status":"ok","environment":"production"}`
+- `https://YOUR-BACKEND.onrender.com/health/ready` → `{"status":"ready","environment":"production","database":"ok"}`
 - `https://YOUR-BACKEND.onrender.com/docs` → Swagger UI
 
 Copy your backend URL for the next step.
@@ -99,19 +100,19 @@ Copy your backend URL for the next step.
 2. Settings:
    | Field | Value |
    |---|---|
-   | Root Directory | `front_end` |
+   | Root Directory | `frontend` |
    | Framework Preset | Other (auto) |
    | Build Command | `npm run build` |
-   | Install Command | `npm install` |
+   | Install Command | `npm ci` |
 3. Environment Variables:
    | Key | Value |
    |---|---|
-   | `VITE_API_URL` | `https://YOUR-BACKEND.onrender.com/api/v1` |
+   | `VITE_API_BASE_URL` | `https://YOUR-BACKEND.onrender.com/api/v1` |
    | `NITRO_PRESET` | `vercel` |
 
    > **`NITRO_PRESET=vercel` is required.** The frontend is TanStack Start (SSR via Nitro),
    > whose bundled config defaults to a Cloudflare target; this env var retargets the build
-   > to Vercel. `VITE_API_URL` is compiled in at build time, so set it **before** deploying.
+   > to Vercel. `VITE_API_BASE_URL` is compiled in at build time, so set it **before** deploying.
 4. **Deploy** → copy the frontend URL (e.g. `https://your-app.vercel.app`).
 
 ---
@@ -140,8 +141,8 @@ Register / login / history work against Neon.
   also auto-suspends and wakes on first query (~1s). Normal for a demo/evaluation.
 - **Secrets:** `JWT_SECRET_KEY` and `DATABASE_URL` live only in the platform dashboards; `.env`
   files are git-ignored. Never commit them.
-- **Local `.env`:** `front_end/.env.example` documents `VITE_API_URL` for local runs; copy it to
-  `front_end/.env`. See [`README_updated.md`](README_updated.md) for local startup.
+- **Local `.env`:** `frontend/.env.example` documents `VITE_API_BASE_URL` for local runs; copy it to
+  `frontend/.env`. See [`README_updated.md`](README_updated.md) for local startup.
 - **Vercel build fails with a Cloudflare/Nitro error?** Confirm `NITRO_PRESET=vercel` is set.
   Fallback: the bundled config already targets **Cloudflare Pages**, so the frontend can deploy
   there with no changes.
@@ -153,11 +154,12 @@ Register / login / history work against Neon.
 ```bash
 # Terminal 1 — backend
 cd backend
+alembic upgrade head
 python -m app.db.seed
 python -m uvicorn app.main:app --reload --port 8000
 
 # Terminal 2 — frontend
-cd front_end
-npm install
+cd frontend
+npm ci
 npm run dev        # http://localhost:8080
 ```

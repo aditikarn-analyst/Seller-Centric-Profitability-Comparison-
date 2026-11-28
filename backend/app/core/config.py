@@ -13,7 +13,18 @@ Import the singleton ``settings`` anywhere it is needed::
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+_INSECURE_DEFAULT_SECRETS = frozenset(
+    {
+        "",
+        "change-me-in-production",
+        "secret",
+        "changeme",
+    }
+)
 
 
 class Settings(BaseSettings):
@@ -28,6 +39,7 @@ class Settings(BaseSettings):
     # Application
     app_name: str = "Marketplace Profitability Analyzer"
     environment: Literal["development", "production"] = "development"
+    log_level: str = "INFO"
 
     # Database (SQLite in dev, PostgreSQL in prod — README §10)
     database_url: str = "sqlite:///./app.db"
@@ -43,9 +55,23 @@ class Settings(BaseSettings):
         "http://localhost:8080,http://localhost:5173,http://localhost:3000"
     )
 
+    @model_validator(mode="after")
+    def _validate_production_security(self) -> "Settings":
+        if self.environment == "production":
+            key = self.jwt_secret_key.strip()
+            if key.lower() in _INSECURE_DEFAULT_SECRETS or len(key) < 32:
+                raise ValueError(
+                    "JWT_SECRET_KEY must be a strong random secret (>= 32 chars) in production."
+                )
+        return self
+
     @property
     def cors_origins_list(self) -> list[str]:
-        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+        return [
+            origin.strip().rstrip("/")
+            for origin in self.cors_origins.split(",")
+            if origin.strip().rstrip("/")
+        ]
 
     model_config = SettingsConfigDict(
         env_file=".env",

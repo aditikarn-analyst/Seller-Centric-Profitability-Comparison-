@@ -1,13 +1,18 @@
 import axios from "axios";
 
-// Base URL of the backend API. Set VITE_API_URL in front_end/.env (e.g.
-// http://localhost:8000/api/v1). Falls back to a same-origin relative path so
-// a reverse-proxy / same-origin deployment still works without the env var.
-const ENV_API_URL = (import.meta.env as Record<string, string | undefined>).VITE_API_URL;
-export const API_BASE_URL = ENV_API_URL && ENV_API_URL.length > 0 ? ENV_API_URL : "/api/v1";
+// Base URL of the backend API. Set VITE_API_BASE_URL (preferred) or VITE_API_URL
+// in frontend/.env or Vercel Environment Variables (e.g. https://your-api.onrender.com/api/v1).
+// Falls back to a same-origin relative path for reverse-proxy deployments.
+const env = import.meta.env as Record<string, string | undefined>;
+const rawBaseUrl = env["VITE_API_BASE_URL"]?.trim() || env["VITE_API_URL"]?.trim() || "";
+export const API_BASE_URL = rawBaseUrl ? rawBaseUrl.replace(/\/+$/, "") : "/api/v1";
 export const TOKEN_KEY = "mpa_token";
+export const AUTH_EXPIRED_EVENT = "mpa:auth-expired";
 
-export const api = axios.create({ baseURL: API_BASE_URL });
+export const api = axios.create({
+  baseURL: API_BASE_URL,
+  timeout: 45_000, // accounts for Render free-tier cold starts
+});
 
 api.interceptors.request.use((config) => {
   if (typeof window !== "undefined") {
@@ -17,16 +22,44 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (
+      typeof window !== "undefined" &&
+      axios.isAxiosError(error) &&
+      error.response?.status === 401
+    ) {
+      const hadToken = Boolean(window.localStorage.getItem(TOKEN_KEY));
+      const url = error.config?.url ?? "";
+      // Only trigger session-expiry logout when a stored token was rejected on
+      // non-login/register requests.
+      if (hadToken && !url.includes("/auth/login") && !url.includes("/auth/register")) {
+        window.localStorage.removeItem(TOKEN_KEY);
+        window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
+      }
+    }
+    return Promise.reject(error);
+  },
+);
+
 export function apiErrorMessage(err: unknown, fallback = "Something went wrong."): string {
   if (axios.isAxiosError(err)) {
-    const d = err.response?.data as
-      | { detail?: unknown; message?: string; error?: string }
-      | undefined;
+    if (err.code === "ECONNABORTED") {
+      return "The request timed out. If the backend was sleeping, please try again in a few seconds.";
+    }
+    if (!err.response) {
+      return "Unable to reach the API server. Please check your connection and try again.";
+    }
+    const d = err.response.data as
+      { detail?: unknown; message?: string; error?: string } | undefined;
     const detail = d?.detail;
     if (typeof detail === "string") return detail;
     if (Array.isArray(detail) && detail.length) {
-      const first = detail[0] as { msg?: string };
-      if (first?.msg) return first.msg;
+      const first = detail[0] as { msg?: string; loc?: unknown[] };
+      if (first?.msg) {
+        return first.msg.replace(/^Value error,\s*/i, "");
+      }
     }
     if (d?.message) return d.message;
     if (d?.error) return d.error;
@@ -40,68 +73,28 @@ export interface User {
   user_id: string | number;
   email: string;
   name: string;
+  is_admin?: boolean;
   created_at: string;
 }
 
-export interface Breakdown {
-  gross_revenue: string;
-  commission: string;
-  fixed_fee: string;
-  shipping: string;
-  gateway: string;
-  fee_base: string;
-  gst_on_fees: string;
-  rto_adjusted_cost: string;
-  net_settlement: string;
-  tcs_withheld: string;
-  cash_at_settlement: string;
-  effective_profit: string;
-  margin_pct: string;
-  breakeven_price: string;
-  [key: string]: string;
+export interface ProductCategoryInfo {
+  name: string;
+  marketplaces: Record<
+    string,
+    {
+      mapped_category: string;
+      confidence_note: string;
+    }
+  >;
 }
 
-export interface PlatformResult {
-  platform: string;
-  rank: number;
-  rule_id: number;
-  breakdown: Breakdown;
+export interface CategoriesResponse {
+  fee_dataset_version: string;
+  data_collection_date: string;
+  last_verification_date: string;
+  disclaimer: string;
+  categories: ProductCategoryInfo[];
 }
-
-export interface CompareResponse {
-  product: {
-    name: string;
-    category: string;
-    cost_price: string;
-    selling_price: string;
-    weight_g: number;
-  };
-  results: PlatformResult[];
-  recommendation: {
-    winner: string;
-    margin_over_next: string;
-    deciding_factor: string;
-    explanation: { factor: string; delta: string }[];
-  };
-}
-
-export interface ComparisonRow {
-  comparison_id: string | number;
-  product_id: string | number;
-  platform_id: string | number;
-  rule_id: string | number;
-  gross_revenue: string;
-  effective_profit: string;
-  margin_pct: string;
-  breakeven_price: string;
-  explanation: unknown;
-  computed_at: string;
-}
-
-/** Money values are strings from the API - display verbatim, never reformat. */
-export const inr = (v: string) => `\u20B9${v}`;
-
-// --- Research comparison (component-based, source-verified) ----------------
 
 export interface FeeBreakdownItem {
   component: string;
@@ -138,7 +131,15 @@ export interface ResearchResult {
 }
 
 export interface ResearchResponse {
-  product: Record<string, unknown>;
+  research_comparison_id?: number;
+  product: {
+    name: string;
+    category: string;
+    cost_price: string;
+    selling_price: string;
+    weight_g: number;
+    fulfillment_type?: string | null;
+  };
   dataset_version: string;
   disclaimer: string;
   definitive_winner: string | null;
@@ -146,4 +147,27 @@ export interface ResearchResponse {
   recommendation_note: string;
   excluded: { platform: string; reasons: string[] }[];
   results: ResearchResult[];
+}
+
+export interface ResearchComparisonHistoryItem {
+  research_comparison_id: number;
+  product_id: number | null;
+  product_name: string;
+  category: string;
+  cost_price: string;
+  selling_price: string;
+  weight_g: number;
+  fulfillment_type: string | null;
+  dataset_version: string;
+  definitive_winner: string | null;
+  recommendation_note: string;
+  results: ResearchResult[];
+  computed_at: string;
+}
+
+export interface ResearchHistoryResponse {
+  total: number;
+  limit: number;
+  offset: number;
+  items: ResearchComparisonHistoryItem[];
 }

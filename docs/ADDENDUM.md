@@ -50,7 +50,7 @@ final-year/
 │   ├── requirements.txt
 │   ├── .env.example
 │   └── pytest.ini
-├── front_end/                      # Current TanStack Start / Lovable frontend (React 19, Vite)
+├── frontend/                       # Current TanStack Start frontend (React 19, Vite, TypeScript)
 ├── docs/ADDENDUM.md                # this document
 ├── .gitignore
 └── README updated.md               # §1–§13, the source of truth

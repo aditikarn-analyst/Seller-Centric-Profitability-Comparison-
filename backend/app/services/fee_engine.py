@@ -134,41 +134,36 @@ class ComparisonEngine:
         self.fee_rules = FeeRulesRepository(session)
         self.rto_rates = RtoRatesRepository(session)
 
-    def compare(
-        self, product: ProductInput, on_date: Optional[date] = None
+    def _compare_with_preloaded(
+        self,
+        product: ProductInput,
+        platforms: list[Platform],
+        rules_by_key: dict[tuple[int, str], list],
+        rto_by_key: dict[tuple[int, str], object],
     ) -> list[PlatformResult]:
-        on_date = on_date or date.today()
-        # Business rule: only active platforms that onboard third-party sellers
-        # participate. Brand-owned D2C stores are excluded here even if they
-        # somehow carried fee rows.
-        active_platforms = self.session.scalars(
-            select(Platform).where(
-                Platform.is_active.is_(True),
-                Platform.seller_supported.is_(True),
-            )
-        )
-
         results: list[PlatformResult] = []
-        for platform in active_platforms:
-            rule = self.fee_rules.get_active_rule(
-                platform.platform_id, product.category, on_date,
-                selling_price=product.selling_price, weight_g=product.weight_g,
-            )
-            rto = self.rto_rates.get_active_rate(
-                platform.platform_id, product.category, on_date
-            )
-            # A platform that cannot price this product (no rule/rate) is skipped.
-            if rule is None or rto is None:
+        for platform in platforms:
+            key = (platform.platform_id, product.category)
+            candidate_rules = rules_by_key.get(key, [])
+            rto = rto_by_key.get(key)
+            if not candidate_rules or rto is None:
                 continue
 
-            candidate_rules = self.fee_rules.list_active(
-                platform.platform_id, product.category, on_date
+            rule = self.fee_rules.select_best_rule(
+                candidate_rules,
+                selling_price=product.selling_price,
+                weight_g=product.weight_g,
             )
+            if rule is None:
+                continue
+
+            gst_pct = getattr(rule, "gst_pct", GST_RATE_PCT)
             breakeven = solve_break_even(
                 cost_price=product.cost_price,
                 rules=candidate_rules,
                 weight_g=product.weight_g,
                 rto_cost=rto_adjusted_cost(rto.rto_rate_pct, rto.avg_rto_cost),
+                gst_rate_pct=gst_pct,
             )
 
             results.append(
@@ -182,6 +177,40 @@ class ComparisonEngine:
                     rto=rto,
                     breakeven_price=breakeven,
                     platform_id=platform.platform_id,
+                    gst_rate_pct=gst_pct,
                 )
             )
         return results
+
+    def compare(
+        self, product: ProductInput, on_date: Optional[date] = None
+    ) -> list[PlatformResult]:
+        return self.compare_many([product], on_date=on_date)[0]
+
+    def compare_many(
+        self, products: list[ProductInput], on_date: Optional[date] = None
+    ) -> list[list[PlatformResult]]:
+        """Batch-compare products with O(1) SQL queries (eliminates N+1)."""
+        if not products:
+            return []
+        on_date = on_date or date.today()
+        # Business rule: only active platforms that onboard third-party sellers
+        # participate. Brand-owned D2C stores are excluded here even if they
+        # somehow carried fee rows.
+        active_platforms = list(
+            self.session.scalars(
+                select(Platform).where(
+                    Platform.is_active.is_(True),
+                    Platform.seller_supported.is_(True),
+                )
+            )
+        )
+        platform_ids = [p.platform_id for p in active_platforms]
+        categories = {p.category for p in products}
+        rules_by_key = self.fee_rules.list_active_batch(platform_ids, categories, on_date)
+        rto_by_key = self.rto_rates.get_active_rates_batch(platform_ids, categories, on_date)
+
+        return [
+            self._compare_with_preloaded(product, active_platforms, rules_by_key, rto_by_key)
+            for product in products
+        ]

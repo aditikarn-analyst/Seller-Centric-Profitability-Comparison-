@@ -42,10 +42,14 @@ class ProductsRepository(BaseRepository):
     def get_by_id(self, product_id: int) -> Optional[Product]:
         return self.session.get(Product, product_id)
 
-    def list_by_user(self, user_id: int) -> list[Product]:
+    def list_by_user(
+        self, user_id: int, *, limit: int = 100, offset: int = 0
+    ) -> list[Product]:
         stmt = (
             select(Product)
             .where(Product.user_id == user_id)
             .order_by(Product.created_at.desc())
+            .limit(limit)
+            .offset(offset)
         )
         return list(self.session.scalars(stmt))

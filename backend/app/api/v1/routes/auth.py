@@ -1,6 +1,7 @@
 """Authentication routes (README §15, FR9)."""
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db
@@ -20,12 +21,18 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> dict:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Email already registered"
         )
-    user = users.create(
-        email=payload.email,
-        password_hash=hash_password(payload.password),
-        name=payload.name,
-    )
-    db.commit()
+    try:
+        user = users.create(
+            email=payload.email,
+            password_hash=hash_password(payload.password),
+            name=payload.name,
+        )
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Email already registered"
+        )
     return serialize_user(user)
 
 

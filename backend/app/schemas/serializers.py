@@ -22,6 +22,7 @@ def serialize_user(user: User) -> dict:
         "user_id": user.user_id,
         "email": user.email,
         "name": user.name,
+        "is_admin": bool(getattr(user, "is_admin", False)),
         "created_at": user.created_at.isoformat() if user.created_at else None,
     }
 
@@ -86,10 +87,15 @@ def serialize_comparison_response(product: dict, rec: Recommendation) -> dict:
 
 def serialize_stored_comparison(c: Comparison) -> dict:
     """Serialize a persisted comparison row for history (§15 GET /comparisons)."""
+    product = getattr(c, "product", None)
+    platform = getattr(c, "platform", None)
     return {
         "comparison_id": c.comparison_id,
         "product_id": c.product_id,
+        "product_name": product.name if product is not None else None,
+        "category": product.category if product is not None else None,
         "platform_id": c.platform_id,
+        "platform_name": platform.name if platform is not None else None,
         "rule_id": c.rule_id,
         "gross_revenue": _money(c.gross_revenue),
         "effective_profit": _money(c.profit),

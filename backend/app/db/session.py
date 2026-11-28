@@ -8,7 +8,7 @@ connection so referential integrity is actually enforced in development
 
 from collections.abc import Generator
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -17,14 +17,27 @@ from app.core.config import settings
 _is_sqlite = settings.database_url.startswith("sqlite")
 
 # check_same_thread=False is required for SQLite under a threaded server.
-_connect_args = {"check_same_thread": False} if _is_sqlite else {}
+_connect_args = {"check_same_thread": False} if _is_sqlite else {"connect_timeout": 10}
 
-engine = create_engine(
-    settings.database_url,
-    connect_args=_connect_args,
-    echo=False,
-    future=True,
-)
+_engine_kwargs: dict = {"connect_args": _connect_args, "echo": False, "future": True}
+if not _is_sqlite:
+    # PostgreSQL/Neon resilience: Neon closes idle connections, which otherwise
+    # surface as "SSL connection has been closed unexpectedly" on the first
+    # request after idle. pool_pre_ping validates (and transparently replaces) a
+    # dead connection before use; pool_recycle proactively retires old ones.
+    # SQLite is single-file/local and needs neither, so these are Postgres-only.
+    _engine_kwargs["pool_pre_ping"] = True
+    _engine_kwargs["pool_recycle"] = 300
+    _engine_kwargs["pool_size"] = 5
+    _engine_kwargs["max_overflow"] = 10
+
+engine = create_engine(settings.database_url, **_engine_kwargs)
+
+
+def check_database_ready(db: Session) -> bool:
+    """Execute a lightweight connectivity probe against the active DB session."""
+    db.execute(text("SELECT 1"))
+    return True
 
 
 @event.listens_for(Engine, "connect")

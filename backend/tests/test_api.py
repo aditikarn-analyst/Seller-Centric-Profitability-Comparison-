@@ -184,8 +184,42 @@ class TestBulkCompare:
 
 
 class TestResearchCompare:
-    BODY = {"category": "Home & Kitchen", "cost_price": "450.00",
-            "selling_price": "999.00", "weight_g": 400}
+    BODY = {"name": "Steel Water Bottle", "category": "Home & Kitchen",
+            "cost_price": "450.00", "selling_price": "999.00", "weight_g": 400}
+
+    def test_missing_name_rejected_422(self, client):
+        body = {k: v for k, v in self.BODY.items() if k != "name"}
+        assert client.post("/api/v1/compare/research", json=body).status_code == 422
+
+    def test_null_name_rejected_422(self, client):
+        assert client.post("/api/v1/compare/research",
+                           json={**self.BODY, "name": None}).status_code == 422
+
+    def test_empty_name_rejected_422(self, client):
+        assert client.post("/api/v1/compare/research",
+                           json={**self.BODY, "name": ""}).status_code == 422
+
+    def test_whitespace_name_rejected_422(self, client):
+        assert client.post("/api/v1/compare/research",
+                           json={**self.BODY, "name": "   "}).status_code == 422
+
+    def test_missing_category_rejected_422(self, client):
+        body = {k: v for k, v in self.BODY.items() if k != "category"}
+        assert client.post("/api/v1/compare/research", json=body).status_code == 422
+
+    def test_whitespace_category_rejected_422(self, client):
+        assert client.post("/api/v1/compare/research",
+                           json={**self.BODY, "category": "   "}).status_code == 422
+
+    def test_valid_name_and_category_accepted(self, client):
+        r = client.post("/api/v1/compare/research", json=self.BODY)
+        assert r.status_code == 200
+        assert r.json()["product"]["name"] == "Steel Water Bottle"   # name preserved & trimmed
+
+    def test_name_is_trimmed(self, client):
+        r = client.post("/api/v1/compare/research", json={**self.BODY, "name": "  Widget  "})
+        assert r.status_code == 200
+        assert r.json()["product"]["name"] == "Widget"
 
     def test_returns_provenance_and_dataset_version(self, client):
         r = client.post("/api/v1/compare/research", json=self.BODY)

@@ -1,17 +1,16 @@
 """Fee-rule routes (README §15, FR11).
 
 GET lists the rules active today. POST inserts a new effective-dated rule
-without redeployment — the versioning mechanism (RG7/C4). Admin-role gating is
-planned (§9); for now both require an authenticated user.
+without redeployment — the versioning mechanism (RG7/C4) — gated to admin users.
 """
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_db
+from app.api.deps import get_current_user, get_db, require_admin
 from app.models import FeeRule, Platform, User
 from app.schemas.fee_rule import FeeRuleCreate
 
@@ -36,13 +35,21 @@ def _serialize_rule(rule: FeeRule) -> dict:
 
 @router.get("")
 def list_active_rules(
+    limit: int = Query(default=500, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
     _user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[dict]:
     today = date.today()
-    stmt = select(FeeRule).where(
-        FeeRule.effective_from <= today,
-        (FeeRule.effective_to.is_(None)) | (today < FeeRule.effective_to),
+    stmt = (
+        select(FeeRule)
+        .where(
+            FeeRule.effective_from <= today,
+            (FeeRule.effective_to.is_(None)) | (today < FeeRule.effective_to),
+        )
+        .order_by(FeeRule.rule_id.asc())
+        .limit(limit)
+        .offset(offset)
     )
     return [_serialize_rule(r) for r in db.scalars(stmt)]
 
@@ -50,14 +57,12 @@ def list_active_rules(
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_fee_rule(
     payload: FeeRuleCreate,
-    _user: User = Depends(get_current_user),
+    _admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> dict:
     # Versioning contract: an update is an INSERT (§12.3), never a mutation.
     platform = db.get(Platform, payload.platform_id)
     if platform is None:
-        from fastapi import HTTPException
-
         raise HTTPException(status_code=404, detail="Unknown platform_id")
 
     rule = FeeRule(**payload.model_dump())

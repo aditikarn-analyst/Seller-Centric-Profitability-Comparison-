@@ -1,6 +1,6 @@
 """Product routes (README §15, FR1)."""
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db
@@ -35,8 +35,12 @@ def create_product(
 
 @router.get("")
 def list_products(
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[dict]:
-    products = ProductsRepository(db).list_by_user(user.user_id)
+    products = ProductsRepository(db).list_by_user(
+        user.user_id, limit=limit, offset=offset
+    )
     return [serialize_product(p) for p in products]

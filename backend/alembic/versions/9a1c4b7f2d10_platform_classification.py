@@ -33,7 +33,7 @@ def upgrade() -> None:
                 "seller_supported",
                 sa.Boolean(),
                 nullable=False,
-                server_default=sa.text("1"),
+                server_default=sa.true(),
             )
         )
         batch.create_index("ix_platforms_slug", ["slug"], unique=True)

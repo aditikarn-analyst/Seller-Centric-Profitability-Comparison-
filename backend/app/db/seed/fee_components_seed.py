@@ -78,13 +78,13 @@ def _c(platform, category, ctype, kind, *, value=None, vmin=None, vmax=None, uni
 #   ("NOTV", None, None, note)       -> not publicly verifiable (custom note)
 #   None                             -> not captured this cycle -> NOT_PUBLICLY_VERIFIABLE (generic note)
 _AMAZON_ABOVE_1000: dict[str, Optional[tuple]] = {
-    "Home & Kitchen": ("RANGE", 4.5, 8.0, "Small appliances 4.5% (₹1k–5k)–8% (>₹5k); refrigerators 5%"),
+    "Home & Kitchen": ("RANGE", "4.5", "8.0", "Small appliances 4.5% (₹1k–5k)–8% (>₹5k); refrigerators 5%"),
     # I4: 18% is the headphones subcategory only — do NOT generalize to the umbrella.
     "Electronics Accessories": ("NOTV", None, None,
                                  "Headphones subcategory is 18% (>₹1000), but the umbrella 'Electronics "
                                  "Accessories' spans varying rates; not uniformly verifiable — not generalized."),
-    "Clothing": ("RANGE", 7.0, 24.0, "Apparel spread: baby 7% … shorts 24% (>₹1000)"),
-    "Grocery": ("RANGE", 8.0, 9.0, "Spices 8% / dried fruits 9% (>₹1000)"),
+    "Clothing": ("RANGE", "7.0", "24.0", "Apparel spread: baby 7% … shorts 24% (>₹1000)"),
+    "Grocery": ("RANGE", "8.0", "9.0", "Spices 8% / dried fruits 9% (>₹1000)"),
     "Books": None,
     "Beauty & Personal Care": None,
     "Toys": None,
@@ -97,6 +97,9 @@ def _amazon_rows() -> list[dict]:
     rows: list[dict] = []
     for cat in INTERNAL_CATEGORIES:
         # I2: 0% ≤ ₹1000 — VERIFIED only for the 4 confirmed categories.
+        # Half-open band semantics [price_band_min, price_band_max):
+        # 1000.01 ensures ₹1000.00 inclusive falls into the ≤ ₹1000 0% band,
+        # while ₹1000.01+ enters the > ₹1000 band (matching DATA_SOURCES.md).
         under_status = (
             VerificationStatus.VERIFIED if cat in _AMAZON_UNDER1000_CONFIRMED
             else VerificationStatus.PARTIALLY_VERIFIED
@@ -108,20 +111,21 @@ def _amazon_rows() -> list[dict]:
                  "category-specific confirmation not captured this cycle."
         )
         rows.append(_c("Amazon", cat, ComponentType.COMMISSION, ValueKind.PERCENT,
-                       value=0, unit=Unit.PCT, band_min=Decimal("0.00"), band_max=Decimal("1000.00"),
+                       value="0", unit=Unit.PCT, band_min=Decimal("0.00"), band_max=Decimal("1000.01"),
                        status=under_status, stype=SourceType.OFFICIAL, source=AMAZON_SRC, notes=under_note))
 
         above = _AMAZON_ABOVE_1000[cat]
         if above is None or above[0] == "NOTV":
             note = (above[3] if above else
-                    "Per-subcategory referral ≥ ₹1000 not captured from official page this cycle.")
+                    "Per-subcategory referral > ₹1000 not captured from official page this cycle.")
             rows.append(_c("Amazon", cat, ComponentType.COMMISSION, ValueKind.NOT_VERIFIABLE,
-                           band_min=Decimal("1000.00"), status=VerificationStatus.NOT_PUBLICLY_VERIFIABLE,
+                           band_min=Decimal("1000.01"), status=VerificationStatus.NOT_PUBLICLY_VERIFIABLE,
                            stype=SourceType.OFFICIAL, source=AMAZON_SRC, notes=note))
         else:  # RANGE
             rows.append(_c("Amazon", cat, ComponentType.COMMISSION, ValueKind.RANGE,
-                           vmin=above[1], vmax=above[2], unit=Unit.PCT, band_min=Decimal("1000.00"),
-                           status=VerificationStatus.PARTIALLY_VERIFIED, stype=SourceType.OFFICIAL,
+                           vmin=above[1], vmax=above[2], unit=Unit.PCT, band_min=Decimal("1000.01"),
+                           status=VerificationStatus.PARTIALLY_VERIFIED,
+                           stype=SourceType.OFFICIAL,
                            source=AMAZON_SRC, notes=above[3]))
 
         rows.append(_c("Amazon", cat, ComponentType.FIXED_FEE, ValueKind.RANGE, vmin=1, vmax=None,

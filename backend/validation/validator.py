@@ -9,7 +9,7 @@ records it rather than hiding it.
 import csv
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import Optional
 
@@ -60,7 +60,7 @@ class ValidationReport:
         devs = self._abs_devs
         if not devs:
             return Decimal("0.00")
-        return (sum(devs) / len(devs)).quantize(Decimal("0.0001"))
+        return (sum(devs) / len(devs)).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
 
     @property
     def within_tolerance(self) -> int:

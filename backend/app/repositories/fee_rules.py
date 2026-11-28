@@ -35,23 +35,13 @@ class FeeRulesRepository(BaseRepository):
         )
         return list(self.session.scalars(stmt))
 
-    def get_active_rule(
-        self,
-        platform_id: int,
-        category: str,
-        on_date: date,
+    @staticmethod
+    def select_best_rule(
+        candidates: list[FeeRule],
         selling_price: Optional[Decimal] = None,
         weight_g: Optional[int] = None,
     ) -> Optional[FeeRule]:
-        """Return the single applicable fee rule, or ``None`` if none matches.
-
-        Among rows effective on ``on_date``, keep those whose price band
-        contains ``selling_price`` and whose shipping slab accommodates
-        ``weight_g``; prefer the most recent effective date, then the tightest
-        (smallest) shipping slab.
-        """
-        candidates = self._active_by_date(platform_id, category, on_date)
-
+        """Filter in-memory candidates by price band and weight slab."""
         def matches(rule: FeeRule) -> bool:
             if selling_price is not None:
                 if selling_price < rule.price_band_min:
@@ -74,15 +64,49 @@ class FeeRulesRepository(BaseRepository):
         )
         return matching[0]
 
+    def get_active_rule(
+        self,
+        platform_id: int,
+        category: str,
+        on_date: date,
+        selling_price: Optional[Decimal] = None,
+        weight_g: Optional[int] = None,
+    ) -> Optional[FeeRule]:
+        """Return the single applicable fee rule, or ``None`` if none matches."""
+        candidates = self._active_by_date(platform_id, category, on_date)
+        return self.select_best_rule(
+            candidates, selling_price=selling_price, weight_g=weight_g
+        )
+
     def list_active(
         self, platform_id: int, category: str, on_date: date
     ) -> list[FeeRule]:
-        """All rules effective on ``on_date`` (every price band and slab).
-
-        The break-even solver (§13.4) needs every band the product could occupy,
-        not just the one matching a specific selling price.
-        """
+        """All rules effective on ``on_date`` (every price band and slab)."""
         return self._active_by_date(platform_id, category, on_date)
+
+    def list_active_batch(
+        self,
+        platform_ids: list[int],
+        categories: set[str],
+        on_date: date,
+    ) -> dict[tuple[int, str], list[FeeRule]]:
+        """Batch-fetch active rules for (platform_id, category) pairs in one query."""
+        if not platform_ids or not categories:
+            return {}
+        stmt = (
+            select(FeeRule)
+            .where(
+                FeeRule.platform_id.in_(platform_ids),
+                FeeRule.category.in_(categories),
+                FeeRule.effective_from <= on_date,
+                (FeeRule.effective_to.is_(None)) | (on_date < FeeRule.effective_to),
+            )
+            .order_by(FeeRule.effective_from.desc())
+        )
+        grouped: dict[tuple[int, str], list[FeeRule]] = {}
+        for rule in self.session.scalars(stmt):
+            grouped.setdefault((rule.platform_id, rule.category), []).append(rule)
+        return grouped
 
     def get_by_id(self, rule_id: int) -> Optional[FeeRule]:
         """Fetch a specific rule version (reproducibility / audit, NFR5)."""

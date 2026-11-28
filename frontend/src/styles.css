@@ -103,11 +103,18 @@
   --sidebar-accent-foreground: oklch(0.511 0.229 277);
   --sidebar-border: oklch(0.925 0.008 255);
   --sidebar-ring: oklch(0.511 0.229 277);
-  --shadow-card: 0 1px 2px oklch(0.21 0.04 265 / 0.05), 0 12px 32px -16px oklch(0.21 0.04 265 / 0.18);
-  --shadow-lift: 0 2px 4px oklch(0.21 0.04 265 / 0.05), 0 24px 48px -20px oklch(0.511 0.229 277 / 0.28);
+  --shadow-card:
+    0 1px 2px oklch(0.21 0.04 265 / 0.05), 0 12px 32px -16px oklch(0.21 0.04 265 / 0.18);
+  --shadow-lift:
+    0 2px 4px oklch(0.21 0.04 265 / 0.05), 0 24px 48px -20px oklch(0.511 0.229 277 / 0.28);
   --shadow-glow: 0 10px 30px -10px oklch(0.511 0.229 277 / 0.55);
   --gradient-brand: linear-gradient(135deg, oklch(0.511 0.229 277), oklch(0.541 0.246 293));
-  --gradient-hero: linear-gradient(135deg, oklch(0.36 0.16 277), oklch(0.42 0.19 293) 55%, oklch(0.5 0.12 216));
+  --gradient-hero: linear-gradient(
+    135deg,
+    oklch(0.36 0.16 277),
+    oklch(0.42 0.19 293) 55%,
+    oklch(0.5 0.12 216)
+  );
 }
 
 .dark {
@@ -149,7 +156,12 @@
   --shadow-lift: 0 2px 4px oklch(0 0 0 / 0.4), 0 24px 48px -20px oklch(0 0 0 / 0.7);
   --shadow-glow: 0 10px 30px -10px oklch(0.62 0.2 277 / 0.6);
   --gradient-brand: linear-gradient(135deg, oklch(0.62 0.2 277), oklch(0.66 0.2 293));
-  --gradient-hero: linear-gradient(135deg, oklch(0.2 0.06 275), oklch(0.28 0.08 262) 55%, oklch(0.34 0.09 240));
+  --gradient-hero: linear-gradient(
+    135deg,
+    oklch(0.2 0.06 275),
+    oklch(0.28 0.08 262) 55%,
+    oklch(0.34 0.09 240)
+  );
 }
 
 @layer base {
@@ -168,7 +180,10 @@
     font-family: var(--font-sans);
     font-feature-settings: "tnum" 1;
   }
-  h1, h2, h3, .font-display {
+  h1,
+  h2,
+  h3,
+  .font-display {
     font-family: var(--font-display);
     letter-spacing: -0.02em;
   }
@@ -191,11 +206,15 @@
   border: 1px solid color-mix(in oklab, var(--color-border) 90%, transparent);
   border-radius: 18px;
   box-shadow: var(--shadow-card);
-  transition: box-shadow 0.3s ease, transform 0.3s ease;
+  transition:
+    box-shadow 0.3s ease,
+    transform 0.3s ease;
 }
 
 @utility hover-lift {
-  transition: box-shadow 0.3s ease, transform 0.3s ease;
+  transition:
+    box-shadow 0.3s ease,
+    transform 0.3s ease;
   &:hover {
     transform: translateY(-3px);
     box-shadow: var(--shadow-lift);
@@ -224,7 +243,10 @@
   line-height: 1.4;
   color: var(--color-foreground);
   outline: none;
-  transition: border-color 0.2s ease, box-shadow 0.25s ease, background-color 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.25s ease,
+    background-color 0.2s ease;
   &:hover {
     border-color: color-mix(in oklab, var(--color-primary) 35%, var(--color-input));
   }
@@ -235,8 +257,13 @@
 }
 
 @keyframes float-soft {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  50% { transform: translateY(-14px) rotate(4deg); }
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-14px) rotate(4deg);
+  }
 }
 
 @utility float-soft {
@@ -244,8 +271,14 @@
 }
 
 @keyframes rise-in {
-  from { opacity: 0; transform: translateY(14px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @utility rise-in {

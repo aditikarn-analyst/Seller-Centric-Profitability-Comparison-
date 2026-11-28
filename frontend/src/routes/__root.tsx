@@ -83,16 +83,15 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       {
         name: "description",
         content:
-          "Compare net profit across Amazon and Flipkart after fees, GST and returns.",
+          "Compare source-verified seller profit across Amazon, Flipkart, and Meesho after marketplace fees and statutory GST.",
       },
       { property: "og:title", content: "Marketplace Profitability Analyzer" },
       {
         property: "og:description",
-        content: "Seller-side profit comparison across Indian marketplaces.",
+        content: "Seller-side profitability comparison across Indian e-commerce marketplaces.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
     ],
     links: [
       {

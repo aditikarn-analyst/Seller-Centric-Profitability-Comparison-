@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { api, TOKEN_KEY, type User } from "@/lib/api";
+import { api, AUTH_EXPIRED_EVENT, TOKEN_KEY, type User } from "@/lib/api";
 
 interface AuthValue {
   user: User | null;
@@ -22,17 +22,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const stored = window.localStorage.getItem(TOKEN_KEY);
     if (!stored) {
       setLoading(false);
-      return;
+    } else {
+      setToken(stored);
+      api
+        .get<User>("/auth/me")
+        .then((res) => setUser(res.data))
+        .catch(() => {
+          window.localStorage.removeItem(TOKEN_KEY);
+          setToken(null);
+          setUser(null);
+        })
+        .finally(() => setLoading(false));
     }
-    setToken(stored);
-    api
-      .get<User>("/auth/me")
-      .then((res) => setUser(res.data))
-      .catch(() => {
-        window.localStorage.removeItem(TOKEN_KEY);
-        setToken(null);
-      })
-      .finally(() => setLoading(false));
+
+    const onExpired = () => {
+      setToken(null);
+      setUser(null);
+    };
+    window.addEventListener(AUTH_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
   }, []);
 
   const finishLogin = useCallback(async (accessToken: string) => {
@@ -45,7 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (email: string, password: string) => {
       const res = await api.post<{ access_token: string; token_type: string }>("/auth/login", {
-        email,
+        email: email.trim(),
         password,
       });
       await finishLogin(res.data.access_token);
@@ -55,7 +63,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const register = useCallback(
     async (name: string, email: string, password: string) => {
-      await api.post("/auth/register", { email, password, name });
+      await api.post("/auth/register", {
+        email: email.trim(),
+        password,
+        name: name.trim(),
+      });
       await login(email, password);
     },
     [login],
@@ -75,6 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error("useAuth must be used within AuthProvider");
